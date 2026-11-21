@@ -1,0 +1,120 @@
+# Weekly: train a challenger and apply the promotion rule, write the drift
+# report, publish; keep the scheduled workflows enabled (a public repository
+# without commits would have them disabled after 60 days) and delete workflow
+# runs and Pages deployments older than 60 days.
+name: weekly
+
+on:
+  schedule:
+    - cron: "23 16 * * 0"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+  deployments: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  SITE_URL: https://eigenreza.github.io/marine-forecast-verification
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: pip install -e .
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/work/training
+            data/work/static
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+      - name: Weekly run
+        env:
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          PREFECT_LOGGING_LEVEL: WARNING
+        run: mfv weekly --previous-url "$SITE_URL"
+      - name: Build the site
+        env:
+          VITE_API_URL: ${{ vars.API_URL }}
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - run: |
+          mkdir -p _site
+          cp -r web/dist/. _site/
+          cp -r data/published/site/data _site/data
+          touch _site/.nojekyll
+
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/work/training
+            data/work/static
+          key: state-${{ github.run_id }}
+
+      - name: Keep only the two newest copies of the state
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key state- --sort created_at --order desc \
+            --limit 100 --json id --jq '.[2:][].id' |
+            xargs -r -n1 gh cache delete --repo "$GITHUB_REPOSITORY"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  housekeeping:
+    runs-on: ubuntu-latest
+    needs: retrain
+    if: always()
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Keep the scheduled workflows enabled
+        run: |
+          gh workflow enable daily.yml --repo "$REPO"
+          gh workflow enable weekly.yml --repo "$REPO"
+      - name: Delete workflow runs older than 60 days
+        run: |
+          cutoff=$(date -u -d '60 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api --paginate "repos/$REPO/actions/runs?per_page=100" \
+            --jq ".workflow_runs[] | select(.created_at < \"$cutoff\") | .id" |
+          while read -r id; do gh api -X DELETE "repos/$REPO/actions/runs/$id" || true; done
+      - name: Delete Pages deployments older than 60 days
+        run: |
+          cutoff=$(date -u -d '60 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api --paginate "repos/$REPO/deployments?environment=github-pages&per_page=100" \
+            --jq ".[] | select(.created_at < \"$cutoff\") | .id" |
+          while read -r id; do
+            gh api -X POST "repos/$REPO/deployments/$id/statuses" -f state=inactive >/dev/null || true
+            gh api -X DELETE "repos/$REPO/deployments/$id" || true
+          done

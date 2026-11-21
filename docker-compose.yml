@@ -1,0 +1,46 @@
+# Local development stack: a Prefect server (flow runs and their history in a
+# browser at http://localhost:4200) and the API (http://localhost:8000/docs).
+# The pipeline container runs flows against the Prefect server:
+#   docker compose run --rm pipeline mfv daily
+#   docker compose run --rm pipeline mfv backfill --start 2026-11-01 --end 2026-11-20
+services:
+  prefect:
+    image: prefecthq/prefect:3-python3.12
+    command: prefect server start --host 0.0.0.0
+    ports:
+      - "4200:4200"
+    volumes:
+      - prefect-db:/root/.prefect
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health')"]
+      interval: 10s
+      retries: 10
+
+  pipeline:
+    build: .
+    profiles: ["run"]
+    environment:
+      PREFECT_API_URL: http://prefect:4200/api
+      MFV_DATA_DIR: /data
+      COPERNICUSMARINE_SERVICE_USERNAME: ${COPERNICUSMARINE_SERVICE_USERNAME:-}
+      COPERNICUSMARINE_SERVICE_PASSWORD: ${COPERNICUSMARINE_SERVICE_PASSWORD:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    volumes:
+      - ./data:/data
+    depends_on:
+      prefect:
+        condition: service_healthy
+
+  api:
+    build: .
+    environment:
+      MFV_DATA_SOURCE: /data/published/site
+      MFV_API_CACHE: /tmp/api-cache
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    volumes:
+      - ./data:/data:ro
+    ports:
+      - "8000:8000"
+
+volumes:
+  prefect-db:

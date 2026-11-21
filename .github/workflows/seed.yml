@@ -1,0 +1,121 @@
+name: seed
+
+# Run once, before the first daily run: deploys the history computed by the
+# backfill as the site's first version and stores the training state for the
+# weekly run. Input: a release holding seed-site.tar.gz (the published data
+# folder) and seed-state.tar.gz (data/work/training and data/work/static).
+# Delete the release afterwards; the daily runs carry everything forward.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release tag holding the two archives
+        default: seed
+      state_only:
+        description: Restore only the training state (training table and grid file), without deploying the site
+        type: boolean
+        default: false
+
+permissions:
+  actions: write # prune old copies of the state cache
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: pip install .
+
+      - name: Download the archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ inputs.release }}" --repo "${{ github.repository }}" --dir seed
+
+      - name: Unpack the working state
+        run: |
+          mkdir -p data/work
+          tar -xzf seed/seed-state.tar.gz -C data/work
+
+      - name: Unpack and check every file against the manifest
+        if: ${{ !inputs.state_only }}
+        run: |
+          mkdir -p data/published/site data/work
+          tar -xzf seed/seed-site.tar.gz -C data/published/site
+          python - <<'EOF'
+          import sys
+          from mfv import publish as pb
+          c = pb.check_previous(pb.local_reader(pb.site_dir()))
+          if not c.ok:
+              print("\n".join(c.problems[:20]))
+              sys.exit(1)
+          print(len(c.manifest["files"]), "files match the manifest")
+          EOF
+
+      - name: Build the site
+        if: ${{ !inputs.state_only }}
+        env:
+          VITE_API_URL: ${{ vars.API_URL }}
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Site and data together
+        if: ${{ !inputs.state_only }}
+        run: |
+          mkdir -p _site
+          cp -r web/dist/. _site/
+          cp -r data/published/site/data _site/data
+          touch _site/.nojekyll
+          du -sh _site
+
+      - name: Save the training state
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/work/training
+            data/work/static
+          key: state-${{ github.run_id }}
+
+      - name: Keep only the two newest copies of the state
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key state- --sort created_at --order desc \
+            --limit 100 --json id --jq '.[2:][].id' |
+            xargs -r -n1 gh cache delete --repo "$GITHUB_REPOSITORY"
+
+      - uses: actions/upload-pages-artifact@v3
+        if: ${{ !inputs.state_only }}
+        with:
+          path: _site
+
+      - id: deploy
+        if: ${{ !inputs.state_only }}
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,86 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "marine-forecast-verification"
+version = "0.1.0"
+description = "Daily verification of AI and physics wind forecasts at sea off Norway against satellite scatterometer winds, with a calibrated correction model."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Reza Azad Gholami" }]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  # arrays and formats
+  "numpy>=2.1",
+  "pandas>=2.2",
+  "scipy>=1.14",
+  "xarray>=2025.1",
+  "zarr>=3.1",
+  "icechunk>=2.3,<3",
+  "netCDF4>=1.7",
+  "h5netcdf>=1.4",
+  "cfgrib>=0.9.15",
+  "eccodes>=2.39",
+  "rasterio>=1.4",
+  "rio-cogeo>=5.4",
+  "pyproj>=3.7",
+  "shapely>=2.0",
+  "geopandas>=1.0",
+  "pyogrio>=0.10",
+  "pyarrow>=18",
+  "duckdb>=1.2",
+  # sources
+  "copernicusmarine>=2.1",
+  "httpx>=0.28",
+  # catalogue and schemas
+  "pystac[validation]>=1.12",
+  "jsonschema>=4.23",
+  # orchestration and CLI
+  "prefect>=3.2,<4",
+  "typer>=0.15",
+  # modelling
+  "scikit-learn>=1.6",
+  "lightgbm>=4.5",
+  "mlflow-skinny>=2.20",
+  # service
+  "fastapi>=0.115",
+  "uvicorn>=0.34",
+  # figures
+  "matplotlib>=3.10",
+  "cmocean>=4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3",
+  "pytest-cov>=6.0",
+  "ruff>=0.9",
+]
+
+[project.scripts]
+mfv = "mfv.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mfv"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/mfv/cli.py" = ["B008"]  # Typer declares options as argument defaults
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+  "network: needs internet access (skipped in CI)",
+  "integration: end-to-end run on fixture files",
+]

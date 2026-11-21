@@ -1,0 +1,10 @@
+# The API needs only these; the pipeline's heavy dependencies are not installed.
+fastapi>=0.115
+uvicorn>=0.32
+duckdb>=1.2
+numpy>=2.1
+pandas>=2.2
+xarray>=2025.1
+h5netcdf>=1.4
+httpx>=0.28
+pydantic>=2.9

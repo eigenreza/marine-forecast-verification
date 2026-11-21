@@ -1,0 +1,113 @@
+# The daily run: restore the state from the published site, ingest, verify,
+# correct, write the bulletin, check, then publish site and data together to
+# GitHub Pages. 13:17 UTC is after the satellite product's midday update and
+# after every 00 UTC run is published (an odd minute: runs on the hour are often
+# delayed).
+name: daily
+
+on:
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+    inputs:
+      first_publish:
+        description: Allow the very first publish (no previous site)
+        type: boolean
+        default: false
+
+permissions:
+  actions: write # prune old copies of the state cache
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  SITE_URL: https://eigenreza.github.io/marine-forecast-verification
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Restore the second copy of the state
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/work/training
+            data/work/static
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+
+      - name: Daily run
+        env:
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.CMEMS_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.CMEMS_PASSWORD }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          PREFECT_LOGGING_LEVEL: WARNING
+        run: >
+          mfv daily --previous-url "$SITE_URL"
+          ${{ inputs.first_publish && '--first-publish' || '' }}
+
+      - name: Build the site
+        env:
+          VITE_API_URL: ${{ vars.API_URL }}
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Site and data together
+        run: |
+          mkdir -p _site
+          cp -r web/dist/. _site/
+          cp -r data/published/site/data _site/data
+          touch _site/.nojekyll
+          du -sh _site
+
+      - name: Save the second copy of the state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/work/training
+            data/work/static
+          key: state-${{ github.run_id }}
+
+      - name: Keep only the two newest copies of the state
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key state- --sort created_at --order desc \
+            --limit 100 --json id --jq '.[2:][].id' |
+            xargs -r -n1 gh cache delete --repo "$GITHUB_REPOSITORY"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,75 @@
+# Checks on every push: lint, tests, catalogue and data-schema validation, the
+# README tables against the frozen results, the hygiene scan, the web build,
+# accessibility and performance. No secrets except the scan key, no downloads
+# of project data.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests scripts
+      - name: Tests (verification metrics, collocation, SQL, STAC, schemas, publishing, API, agent)
+        run: pytest -q -m "not network"
+      - name: README tables match the frozen results
+        run: mfv check-readme
+      - name: Hygiene scan
+        env:
+          SCAN_KEY: ${{ secrets.SCAN_KEY }}
+        run: python scripts/hygiene.py
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: |
+          npm ci
+          pip install -e ..
+          npx playwright install --with-deps chromium
+      - name: Type check and build
+        run: npm run build
+      - name: JavaScript size (gzip)
+        run: |
+          total=0
+          for f in dist/assets/*.js dist/assets/*.mjs; do
+            s=$(gzip -c "$f" | wc -c); total=$((total + s)); echo "$(basename "$f") $s"
+          done
+          echo "total $total bytes"
+      - name: Fixture data and preview
+        run: |
+          python ../scripts/make_fixture_site.py .ci-site
+          cp -r dist/. .ci-site/
+          npx vite preview --outDir .ci-site --port 4173 &
+          for i in $(seq 60); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
+      - name: Every tab, accessibility (axe), data load, phone and laptop widths
+        run: node tests/site-checks.mjs http://localhost:4173
+      - name: Lighthouse (Today, accessibility at least 0.95, performance at least 0.85)
+        run: npx lhci autorun

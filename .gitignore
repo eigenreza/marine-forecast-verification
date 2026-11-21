@@ -1,0 +1,77 @@
+# Private notes
+_admin/
+
+# Environment and secrets
+.env
+*.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+.netrc
+.copernicusmarine/
+secrets/
+credentials*.json
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Node and web build
+node_modules/
+dist/
+
+.vite/
+*.tsbuildinfo
+lighthouse-report*/
+
+# Data (raw downloads, working files, caches, local publish target)
+data/raw/
+data/work/
+data/cache/
+data/published/
+site-local/
+
+# Experiment tracking
+mlruns/
+mlartifacts/
+
+# Prefect local state
+.prefect/
+
+# Archives
+*.zip
+
+# Terraform state and variables
+*.tfstate*
+.terraform/
+.terraform.lock.hcl.bak
+*.tfvars
+crash.log
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
+web/.preview/
+
+.lighthouse/
+.lighthouseci/
+web/.ci-site/

@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "status.schema.json",
+  "title": "status",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "last_run": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "newest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit_hours": {
+            "type": "integer"
+          },
+          "why": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "fresh",
+              "stale",
+              "missing"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "newest",
+          "received",
+          "limit_hours",
+          "why",
+          "status"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "runs": {
+      "type": "array"
+    },
+    "open_alerts": {
+      "type": "array"
+    },
+    "incidents": {
+      "type": "array"
+    },
+    "quality": {
+      "type": "object"
+    },
+    "delivery": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "last_run",
+    "sources",
+    "runs",
+    "open_alerts",
+    "incidents",
+    "quality",
+    "delivery"
+  ],
+  "additionalProperties": true
+}

@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "day.schema.json",
+  "title": "day",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "day": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "provisional": {
+      "type": "boolean"
+    },
+    "satellites": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "headline": {
+      "type": "object",
+      "properties": {
+        "lead_day": {
+          "const": 1
+        },
+        "comparison": {
+          "type": "string"
+        },
+        "forecasts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "integer"
+              },
+              "rmse": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "bias": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "within2": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "closest": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "too_few": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "n",
+              "rmse",
+              "bias",
+              "within2",
+              "closest",
+              "too_few"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "ranking": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "n_obs": {
+          "type": "integer"
+        },
+        "few_obs": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "lead_day",
+        "comparison",
+        "forecasts",
+        "ranking",
+        "n_obs",
+        "few_obs"
+      ],
+      "additionalProperties": true
+    },
+    "cells": {
+      "type": "object",
+      "properties": {
+        "lat": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "lon": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "n": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "t0": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "t1": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sat_speed": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "sat_dir": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "closest": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "required": [
+        "lat",
+        "lon",
+        "n",
+        "t0",
+        "t1",
+        "sat_speed",
+        "sat_dir",
+        "closest"
+      ],
+      "additionalProperties": true
+    },
+    "layers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "speed": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "dir": {
+            "type": "array",
+            "items": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "error",
+          "speed",
+          "dir"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "density": {
+      "type": "object"
+    },
+    "worst_regions": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "day",
+    "provisional",
+    "satellites",
+    "headline",
+    "cells",
+    "layers",
+    "density",
+    "worst_regions"
+  ],
+  "additionalProperties": true
+}
